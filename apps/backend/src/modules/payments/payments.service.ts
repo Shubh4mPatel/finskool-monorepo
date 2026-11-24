@@ -298,6 +298,7 @@ export class PaymentsService {
             {
               toEmail: user.email,
               name: user.name,
+              communityId: order.communityId,
               communityName: community.name,
               validTill: subscription.validUntil.toISOString(),
               ...(receiptId ? { receiptId } : {}),

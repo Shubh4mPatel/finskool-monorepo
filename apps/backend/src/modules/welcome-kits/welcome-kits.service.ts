@@ -221,6 +221,28 @@ export class WelcomeKitsService {
     }
   }
 
+  /**
+   * What the welcome-kit email is built from. Null when there is nothing to send: no such community, a deleted one,
+   * the free one (it has no kit), or a paid one whose admin has not filled the kit in yet.
+   */
+  async getForEmail(communityId: string): Promise<{ communityName: string; communityType: string | null; kit: WelcomeKitDTO } | null> {
+    const community = await this.db.community.findUnique({
+      where: { id: communityId },
+      select: {
+        id: true,
+        name: true,
+        type: true,
+        isFree: true,
+        deletedAt: true,
+        kit: {
+          select: { watchBeforeYouStart: true, capitalAllocation: true, strategyNotices: true, whatYouGet: true, updatedAt: true },
+        },
+      },
+    })
+    if (!community || community.deletedAt || community.isFree || !hasContent(community.kit)) return null
+    return { communityName: community.name, communityType: community.type, kit: this.toDTO(community, community.kit) }
+  }
+
   /** Every URL must be a real YouTube video; stored in canonical form, duplicates rejected. */
   private canonicalYoutubeUrls(urls: string[]): string[] {
     const seen = new Set<string>()

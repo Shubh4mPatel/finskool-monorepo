@@ -17,6 +17,7 @@ import { isReduction } from '../../lib/subscription-reduction.js'
 import { recomputeActiveSubCount } from '../../lib/community-stats.js'
 import {
   notificationsQueue,
+  enqueueWelcomeKitEmail,
   WELCOME_EMAIL_JOB,
   SUBSCRIPTION_EXTENDED_EMAIL_JOB,
   COMMUNITY_ADDED_EMAIL_JOB,
@@ -573,6 +574,8 @@ export class AdminService {
               logger.error({ err, phone }, 'admin.importUsers: failed to enqueue revive email job')
             }
           }
+          // They joined a community either way, so they get its welcome kit too (nothing is sent if it has none).
+          if (email) await enqueueWelcomeKitEmail({ toEmail: email, name, communityId: community.id, ...(validUntil ? { validTill: validUntil.toISOString() } : {}) })
         } else if (existingUser) {
           // User exists (admin-added or self-registered) but NOT subscribed to this
           // community yet — add subscription only.
@@ -580,6 +583,9 @@ export class AdminService {
           await this.createImportedSubscription(this.db, existingUser.id, community.id, { payment, paidOn, validUntil })
           summary.created++
           if (!notifyCommunityId) notifyCommunityId = community.id
+          // An existing member joining another community gets that community's welcome kit (nothing is sent if it has none).
+          const kitEmail = existingUser.email ?? email
+          if (kitEmail) await enqueueWelcomeKitEmail({ toEmail: kitEmail, name: existingUser.name, communityId: community.id, ...(validUntil ? { validTill: validUntil.toISOString() } : {}) })
         } else {
           // Brand new user — create User + ApprovedPhone + Subscription in one transaction
           await this.db.$transaction(async tx => {
@@ -602,6 +608,8 @@ export class AdminService {
               logger.error({ err, phone }, 'admin.importUsers: failed to enqueue welcome email job')
             }
           }
+          // The community's welcome kit (nothing is sent if it has none), whether or not there is an expiry.
+          if (email) await enqueueWelcomeKitEmail({ toEmail: email, name, communityId: community.id, ...(validUntil ? { validTill: validUntil.toISOString() } : {}) })
         }
       } catch (err) {
         // One row's failure (a race on a unique key, a value the database refuses) must not sink the file.
@@ -748,6 +756,8 @@ export class AdminService {
               logger.error({ err, phone }, 'admin.importUsersFromJSON: failed to enqueue revive email job')
             }
           }
+          // They joined a community either way, so they get its welcome kit too (nothing is sent if it has none).
+          if (email) await enqueueWelcomeKitEmail({ toEmail: email, name: row.name, communityId: community.id, ...(validUntil ? { validTill: validUntil.toISOString() } : {}) })
         } else if (existingUser) {
           // User exists (admin-added or self-registered) but NOT subscribed to this
           // community yet — add subscription only.
@@ -755,6 +765,9 @@ export class AdminService {
           await this.createImportedSubscription(this.db, existingUser.id, community.id, { payment, paidOn, validUntil })
           summary.created++
           if (!notifyCommunityId) notifyCommunityId = community.id
+          // An existing member joining another community gets that community's welcome kit (nothing is sent if it has none).
+          const kitEmail = existingUser.email ?? email
+          if (kitEmail) await enqueueWelcomeKitEmail({ toEmail: kitEmail, name: existingUser.name, communityId: community.id, ...(validUntil ? { validTill: validUntil.toISOString() } : {}) })
         } else {
           await this.db.$transaction(async tx => {
             const user = await tx.user.create({ data: { phone, name: row.name, email } })
@@ -776,6 +789,8 @@ export class AdminService {
               logger.error({ err, phone }, 'admin.importUsersFromJSON: failed to enqueue welcome email job')
             }
           }
+          // The community's welcome kit (nothing is sent if it has none), whether or not there is an expiry.
+          if (email) await enqueueWelcomeKitEmail({ toEmail: email, name: row.name, communityId: community.id, ...(validUntil ? { validTill: validUntil.toISOString() } : {}) })
         }
       } catch (err) {
         logger.warn({ err, row: rowNum }, 'admin.importUsersFromJSON: row failed')
@@ -1701,6 +1716,15 @@ export class AdminService {
         logger.error({ err, phone }, 'admin.addMember: failed to enqueue welcome email job')
       }
     }
+    // The community's welcome kit (nothing is sent if it has none), whether or not the community has an expiry.
+    if (data.email) {
+      await enqueueWelcomeKitEmail({
+        toEmail: data.email,
+        name: data.name,
+        communityId: data.communityId,
+        ...(terms.validUntil ? { validTill: terms.validUntil.toISOString() } : {}),
+      })
+    }
 
     return {
       approvedPhoneId: result.approvedPhoneId,
@@ -1779,6 +1803,15 @@ export class AdminService {
       } catch (err) {
         logger.error({ err, phone }, 'admin.reviveAndAddMember: failed to enqueue revive email job')
       }
+    }
+    // They joined a community either way, so they get its welcome kit too (nothing is sent if it has none).
+    if (data.email) {
+      await enqueueWelcomeKitEmail({
+        toEmail: data.email,
+        name: data.name,
+        communityId: data.communityId,
+        ...(terms.validUntil ? { validTill: terms.validUntil.toISOString() } : {}),
+      })
     }
 
     return {
@@ -2739,7 +2772,8 @@ export class AdminService {
     })
 
     if (data.newCommunity && addedCommunityName && newTerms) {
-      // The email states when access ends, so it is only sent for a community that has an expiry.
+      // The plain email states when access ends, so it is only sent for a community that has an expiry. When the
+      // community has a welcome kit the worker sends that instead (see NotificationsService#sendCommunityAddedEmail).
       if (email && newTerms.validUntil) {
         try {
           await notificationsQueue.add(
@@ -2747,6 +2781,7 @@ export class AdminService {
             {
               toEmail: email,
               name: data.name,
+              communityId: data.newCommunity.communityId,
               communityName: addedCommunityName,
               validTill: newTerms.validUntil.toISOString(),
             },
@@ -2755,6 +2790,9 @@ export class AdminService {
         } catch (err) {
           logger.error({ err, userId }, 'admin.updateMember: failed to enqueue community-added email job')
         }
+      } else if (email) {
+        // No expiry, so no plain email, but a welcome kit does not need one.
+        await enqueueWelcomeKitEmail({ toEmail: email, name: data.name, communityId: data.newCommunity.communityId })
       }
 
       if (newSubscriptionId) {

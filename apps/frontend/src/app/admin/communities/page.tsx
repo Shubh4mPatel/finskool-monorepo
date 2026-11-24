@@ -2,10 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { Building2, Pencil, Plus, Search, SearchX, Trash2, Users, X } from "lucide-react";
-import { api, ApiError } from "@/lib/api";
-import { useToast } from "@/components/ui/Toast";
-import { useConfirm } from "@/components/ui/ConfirmDialog";
+import { Building2, Pencil, Plus, Search, SearchX, Users, X } from "lucide-react";
+import { api } from "@/lib/api";
 import { useIsSuperAdmin } from "@/lib/session";
 import { useClientPage } from "@/lib/useClientPage";
 import Pagination from "@/components/ui/Pagination";
@@ -24,8 +22,6 @@ const PAGE_SIZE = 9;
 const FALLBACK_COVER = "linear-gradient(120deg, #0a5f57, #108b8b)";
 
 export default function CommunitiesPage() {
-  const toast = useToast();
-  const confirm = useConfirm();
   // null while the session is being read; treated as "not a super admin" until it says otherwise.
   const isSuperAdmin = useIsSuperAdmin() === true;
 
@@ -33,7 +29,6 @@ export default function CommunitiesPage() {
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [reloadTick, setReloadTick] = useState(0);
   const [editingCommunity, setEditingCommunity] = useState<Community | null>(null);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
 
   useEffect(() => {
@@ -54,26 +49,6 @@ export default function CommunitiesPage() {
       cancelled = true;
     };
   }, [reloadTick]);
-
-  async function handleDelete(c: Community) {
-    const ok = await confirm({
-      title: "Delete Community?",
-      message: `This soft-deletes "${c.name}" and all of its posts. Members will lose access to this community, but their accounts and access to other communities are unaffected. This can't be undone from here.`,
-      confirmLabel: "Yes, Delete",
-      variant: "destructive",
-    });
-    if (!ok) return;
-    setDeletingId(c.id);
-    try {
-      await api.delete(`/api/v1/admin/communities/${c.id}`);
-      toast.success(`${c.name} deleted.`);
-      setCommunities((prev) => prev.filter((x) => x.id !== c.id));
-    } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Failed to delete community");
-    } finally {
-      setDeletingId(null);
-    }
-  }
 
   const needle = search.trim().toLowerCase();
   const visible = useMemo(
@@ -205,14 +180,11 @@ export default function CommunitiesPage() {
         <div ref={gridRef} className="flex scroll-mt-4 flex-col gap-5">
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {pageItems.map((c, i) => {
-              const deleting = deletingId === c.id;
               return (
                 <article
                   key={c.id}
                   style={stagger(Math.min(i, 8), 60, 55)}
-                  className={`animate-enter group flex flex-col overflow-hidden rounded-2xl bg-white shadow-card ring-1 ring-primary/[0.04] transition-all duration-300 hover:-translate-y-0.5 hover:shadow-card-hover ${
-                    deleting ? "pointer-events-none opacity-50" : ""
-                  }`}
+                  className="animate-enter group flex flex-col overflow-hidden rounded-2xl bg-white shadow-card ring-1 ring-primary/[0.04] transition-all duration-300 hover:-translate-y-0.5 hover:shadow-card-hover"
                 >
                   {/* Cover — the full 5:2 frame, so the photo isn't cropped or tinted */}
                   <div className="relative aspect-[5/2] overflow-hidden" style={{ background: FALLBACK_COVER }}>
@@ -233,15 +205,6 @@ export default function CommunitiesPage() {
                           className="flex h-8 w-8 items-center justify-center rounded-full bg-white/90 text-muted shadow-card backdrop-blur transition-all hover:scale-105 hover:text-accent"
                         >
                           <Pencil size={14} />
-                        </button>
-                        <button
-                          onClick={() => handleDelete(c)}
-                          disabled={deleting}
-                          title="Delete community"
-                          aria-label={`Delete ${c.name}`}
-                          className="flex h-8 w-8 items-center justify-center rounded-full bg-white/90 text-muted shadow-card backdrop-blur transition-all hover:scale-105 hover:text-red-500 disabled:cursor-not-allowed disabled:opacity-60"
-                        >
-                          <Trash2 size={14} />
                         </button>
                       </div>
                     )}

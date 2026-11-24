@@ -8,6 +8,8 @@ import { sendMail } from '../../lib/mailer.js'
 import redis from '../../lib/redis.js'
 import { env } from '../../config/env.js'
 import { renderEmail, firstNameOf, formatEmailDate, formatEmailDateTime, formatEmailAmount, buildEmailRows, buildRenewalCta } from '../../lib/email-templates.js'
+import { buildWelcomeKitEmailData } from '../../lib/welcome-kit-email.js'
+import { WelcomeKitsService } from '../welcome-kits/welcome-kits.service.js'
 import { sendWhatsappOtp } from '../../lib/whatsapp.js'
 import {
   NOTIFICATIONS_PUBSUB_CHANNEL,
@@ -19,6 +21,7 @@ import type {
   SubscriptionReducedEmailJobPayload,
   ServiceInvoiceEmailJobPayload,
   CommunityAddedEmailJobPayload,
+  WelcomeKitEmailJobPayload,
   CommunityAccessRemovedEmailJobPayload,
   CommunityBlockedEmailJobPayload,
   CommunityUnblockedEmailJobPayload,
@@ -356,13 +359,40 @@ export class NotificationsService {
     })
   }
 
+  /**
+   * "You've been added to {community}". When the community has a welcome kit, the member gets the welcome-kit
+   * email instead (it also says when access ends and carries the receipt); without one, the plain email.
+   */
   async sendCommunityAddedEmail(payload: CommunityAddedEmailJobPayload): Promise<void> {
-    const { subject, html } = renderEmail('community-added', {
-      first_name: firstNameOf(payload.name),
-      community_name: payload.communityName,
-      valid_till: formatEmailDate(payload.validTill),
-    })
+    const kitEmail = payload.communityId
+      ? await this.buildWelcomeKitEmail({ name: payload.name, communityId: payload.communityId, validTill: payload.validTill })
+      : null
+    const { subject, html } =
+      kitEmail ??
+      renderEmail('community-added', {
+        first_name: firstNameOf(payload.name),
+        community_name: payload.communityName,
+        valid_till: formatEmailDate(payload.validTill),
+      })
     await sendMail({ to: payload.toEmail, subject, html, ...(await this.receiptAttachments(payload.receiptId)) })
+  }
+
+  /** The welcome kit of a community the member just joined. Sends nothing when the community has no kit. */
+  async sendWelcomeKitEmail(payload: WelcomeKitEmailJobPayload): Promise<void> {
+    const email = await this.buildWelcomeKitEmail(payload)
+    if (!email) {
+      logger.info({ communityId: payload.communityId }, 'notifications.sendWelcomeKitEmail: no welcome kit for this community, nothing sent')
+      return
+    }
+    await sendMail({ to: payload.toEmail, ...email, ...(await this.receiptAttachments(payload.receiptId)) })
+  }
+
+  /** The kit is read now, not when the job was queued, so a retry or a late job always carries what the admin has today. */
+  private async buildWelcomeKitEmail(p: { name: string; communityId: string; validTill?: string | undefined }): Promise<{ subject: string; html: string } | null> {
+    const found = await new WelcomeKitsService(this.db).getForEmail(p.communityId)
+    if (!found) return null
+    const data = await buildWelcomeKitEmailData({ name: p.name, communityName: found.communityName, communityType: found.communityType, kit: found.kit, validTill: p.validTill })
+    return renderEmail('welcome-kit', data)
   }
 
   async sendCommunityAccessRemovedEmail(payload: CommunityAccessRemovedEmailJobPayload): Promise<void> {

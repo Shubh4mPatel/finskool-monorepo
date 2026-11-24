@@ -11,6 +11,7 @@ export type EmailTemplateId =
   | 'subscription-reduced'
   | 'service-invoice'
   | 'community-added'
+  | 'welcome-kit'
   | 'community-access-removed'
   | 'community-blocked'
   | 'community-unblocked'
@@ -39,6 +40,7 @@ const TEMPLATE_REGISTRY: Record<EmailTemplateId, TemplateDef> = {
   'subscription-reduced': { file: 'subscription-reduced.html', subject: 'Your {community_name} plan now ends on {valid_till}' },
   'service-invoice': { file: 'service-invoice.html', subject: 'Payment received - invoice {invoice_number}' },
   'community-added': { file: 'community-added.html', subject: "You've been added to {community_name}" },
+  'welcome-kit': { file: 'welcome-kit.html', subject: 'Your welcome kit for {community_name}' },
   'community-access-removed': { file: 'community-access-removed.html', subject: 'Your {community_name} access has been removed' },
   'community-blocked': { file: 'community-blocked.html', subject: 'Your {community_name} access has been suspended' },
   'community-unblocked': { file: 'community-unblocked.html', subject: 'Your {community_name} access has been restored' },
@@ -65,7 +67,7 @@ function loadTemplate(id: EmailTemplateId): string {
   return html
 }
 
-function escapeHtml(s: string): string {
+export function escapeHtml(s: string): string {
   return s
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')

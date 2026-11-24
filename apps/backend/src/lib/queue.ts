@@ -1,6 +1,7 @@
 import { Queue } from 'bullmq'
 import type { ConnectionOptions } from 'bullmq'
 import { env } from '../config/env.js'
+import { logger } from '../shared/logger.js'
 
 export const NOTIFICATIONS_QUEUE_NAME = 'notifications'
 export const COMMUNITY_POST_JOB = 'community-post'
@@ -73,6 +74,25 @@ export interface CommunityAddedEmailJobPayload {
   name: string
   communityName: string
   validTill: string
+  /**
+   * When set and the community has a welcome kit, the member gets the welcome-kit email instead of this plain one.
+   * (Jobs queued before this field existed have none, and still send the plain email.)
+   */
+  communityId?: string
+  /** The payment receipt to attach as a PDF (set when the member paid online). */
+  receiptId?: string
+}
+
+// A member just joined a community: the welcome kit the admin wrote for it (videos, capital allocation, notices,
+// what they get). Sent only when the community has a kit, so it is safe to queue for every new join.
+export const WELCOME_KIT_EMAIL_JOB = 'welcome-kit-email'
+
+export interface WelcomeKitEmailJobPayload {
+  toEmail: string
+  name: string
+  communityId: string
+  /** ISO. When access ends; left out for a community with no end date. */
+  validTill?: string
   /** The payment receipt to attach as a PDF (set when the member paid online). */
   receiptId?: string
 }
@@ -228,6 +248,7 @@ export type NotificationJobPayload =
   | SubscriptionReducedEmailJobPayload
   | ServiceInvoiceEmailJobPayload
   | CommunityAddedEmailJobPayload
+  | WelcomeKitEmailJobPayload
   | CommunityAccessRemovedEmailJobPayload
   | CommunityBlockedEmailJobPayload
   | CommunityUnblockedEmailJobPayload
@@ -315,6 +336,24 @@ export const notificationsQueue = new Queue<NotificationJobPayload, unknown, str
   NOTIFICATIONS_QUEUE_NAME,
   { connection: createBullConnection() },
 )
+
+/**
+ * Queues the welcome-kit email for a member who just joined a community. Call it at every place a new membership
+ * is created. It never throws: a queue problem must not undo the join. The worker sends nothing when the community
+ * has no kit (or is the free one), so callers need not check.
+ */
+export async function enqueueWelcomeKitEmail(payload: WelcomeKitEmailJobPayload): Promise<void> {
+  try {
+    await notificationsQueue.add(WELCOME_KIT_EMAIL_JOB, payload, {
+      attempts: 3,
+      backoff: { type: 'exponential', delay: 5000 },
+      removeOnComplete: true,
+      removeOnFail: { count: 500 },
+    })
+  } catch (err) {
+    logger.error({ err, communityId: payload.communityId }, 'queue.enqueueWelcomeKitEmail: failed to enqueue')
+  }
+}
 
 export const stockClosePriceQueue = new Queue(
   STOCK_CLOSE_PRICE_QUEUE_NAME,

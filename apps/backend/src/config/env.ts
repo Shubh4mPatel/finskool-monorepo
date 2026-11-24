@@ -82,6 +82,8 @@ export const env = {
   },
 
   email: {
+    // Where the button in the welcome-kit email opens (the app's Play Store / App Store page). Empty: the button is left out.
+    mobileAppUrl: process.env['MOBILE_APP_URL'] ?? '',
     // Every template's header/footer <img> references {logo_url}, injected
     // automatically by renderEmail — change this one var to swap the logo
     // everywhere without touching template files or send-email call sites.
@@ -162,7 +164,7 @@ export const env = {
   cookie: { secure: boolean }
   minio: { endPoint: string; publicEndPoint: string; port: number; publicPort: number; useSSL: boolean; publicUseSSL: boolean; publicPathPrefix: string; accessKey: string; secretKey: string; bucket: string; ticketsBucket: string; invoicesBucket: string }
   smtp: { host: string; port: number; secure: boolean; user: string; password: string; from: string }
-  email: { logoUrl: string }
+  email: { mobileAppUrl: string; logoUrl: string }
   stockQuoteApi: { baseUrl: string; apiKey: string; reportEmails: string[] }
   logoDevToken: string
   razorpay: { keyId: string; keySecret: string; webhookSecret: string; apiBaseUrl: string }
