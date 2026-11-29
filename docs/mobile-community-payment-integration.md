@@ -169,6 +169,7 @@ The page itself:
 3. Shows the community name, plan name and price with a **Pay** button.
 4. Opens Razorpay Checkout when tapped, then confirms the payment with the backend.
 5. Shows "Payment successful, you can go back to the app now".
+6. Has its own back arrow. Before payment it asks **"Leave payment?"** and, on **Leave**, sends `leave` (see 5.2). Razorpay's popup asks for confirmation before it closes.
 
 The page never closes itself. **The app closes the webview** (see 5.2).
 
@@ -178,7 +179,41 @@ The page never closes itself. **The app closes the webview** (see 5.2).
 - UPI intent: Razorpay may try to open UPI apps (`upi://`, `gpay://`, `phonepe://` and similar). The webview must let the system handle those links. On Android, handle unknown schemes and start an intent. On iOS, allow `LSApplicationQueriesSchemes` for the UPI apps you want to support.
 - Allow popups / `window.open`, which some banks use for 3-D Secure.
 - Do not add a pull-to-refresh that reloads the page.
-- Android: handle the hardware Back button. If the member goes back out of the webview before paying, nothing is charged.
+- **Leaving is the page's job to confirm, so Back has to reach the page** (see below). If the member leaves before paying, nothing is charged.
+  - Android: pass the hardware Back button to the webview (`goBack()`) while it can go back, and close the screen when it cannot.
+  - Do not show a native back button, and turn off swipe-back, on this screen. Both skip the page's confirmation.
+  - If the page fails to load, the page cannot draw its back arrow: close the screen or show your own way out.
+
+React Native example (not run against the app):
+
+```tsx
+const webView = useRef<WebView>(null);
+const canGoBack = useRef(false);
+
+useEffect(() => {
+  const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+    if (!canGoBack.current) return false; // nothing for the page to handle: let the screen close
+    webView.current?.goBack();
+    return true;
+  });
+  return () => sub.remove();
+}, []);
+
+<WebView
+  ref={webView}
+  source={{ uri: checkoutUrl }}
+  onNavigationStateChange={state => { canGoBack.current = state.canGoBack; }}
+  onError={() => navigation.goBack()}
+  onMessage={event => {
+    const { status } = JSON.parse(event.nativeEvent.data);
+    if (status === "closed") return; // the page stays open on the Pay button
+    navigation.goBack();             // paid, error or leave
+    refreshMemberships();            // section 6
+  }}
+/>
+```
+
+The page adds one history entry when the plan appears. Check that `canGoBack` turns `true` at that point on your devices.
 
 ### 5.2 Messages from the page to the app
 
@@ -191,7 +226,8 @@ The page sends one JSON message to the app after each important step, through `w
 | `status` | When it is sent | What the app should do |
 |---|---|---|
 | `paid` | The payment is confirmed and the member has access | Close the webview, then re-read the member's communities (section 6) |
-| `closed` | The member dismissed the Razorpay popup without paying. The page stays open on the Pay button | Usually nothing. Let them pay again or close the webview themselves |
+| `closed` | The member closed the Razorpay popup and no payment is confirmed. The page stays open on the Pay button | Usually nothing. Let them pay again or leave |
+| `leave` | The member chose to leave, with the page's back arrow or the phone's Back button | Close the webview, then re-read the member's communities (section 6): they may have left while a payment was still being checked |
 | `error` | The link was invalid or expired, or the page could not confirm the payment | Close the webview and go to section 6 anyway. **Money may have been taken** and access may still arrive |
 
 Notes:
@@ -400,7 +436,11 @@ Calling `verify` twice with the same payment returns the same result (it is safe
 - Tap Buy, close the webview before paying, tap Buy again: it works, and no second Razorpay order is made inside 15 minutes.
 - Open the same `checkoutUrl` twice (or reload): the second attempt shows the "link is not valid" page. Starting a fresh checkout fixes it.
 - Wait over 2 minutes before opening the URL: the page shows the "link has expired" message.
-- Dismiss the Razorpay popup: the app gets `closed`, and the page stays on the Pay button.
+- Dismiss the Razorpay popup: it asks for confirmation first. The page shows "Checking payment…", then the app gets `closed` and the page stays on the Pay button.
+- On the plan page, tap the back arrow: "Leave payment?" appears. **Stay** keeps the page; **Leave** closes the webview.
+- Same with the Android Back button, once without having touched the page and once after. The page must not reload.
+- Press Back while the Razorpay popup is open: the member stays on the payment page.
+- After closing the Razorpay popup, press Back: "Leave payment?" appears again.
 - Kill the app right after a successful payment: on next launch `GET /auth/mobile/me` shows the community.
 - Start more than 10 checkouts in an hour: the 11th gets `429`.
 - Try to buy the free community: `400`.

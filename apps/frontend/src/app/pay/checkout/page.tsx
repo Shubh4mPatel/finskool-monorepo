@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AlertTriangle, Building2, Check, Loader2, Lock, ShieldCheck, Sparkles, Users } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Building2, Check, Loader2, Lock, ShieldCheck, Sparkles, Users } from "lucide-react";
+import { useConfirm } from "@/components/ui/ConfirmDialog";
 
 // The payment page the mobile app opens in a webview. The app's session id never gets here: it opens
 // `/pay/checkout#t=<one-time token>`, this page trades the token for a session that reaches one order,
@@ -54,7 +55,8 @@ declare global {
   }
 }
 
-type Phase = "loading" | "ready" | "paying" | "confirming" | "paid" | "error";
+// "checking": Razorpay's form was closed and we are asking whether the payment went through anyway.
+type Phase = "loading" | "ready" | "paying" | "checking" | "confirming" | "paid" | "error";
 
 async function api<T>(path: string, init: RequestInit = {}, sessionToken?: string): Promise<T> {
   const res = await fetch(`${API_URL}${path}`, {
@@ -82,7 +84,8 @@ function loadCheckoutScript(): Promise<void> {
 }
 
 // Tells the app (when it listens) how this went; the app should still re-read the subscription from the API.
-function tellApp(status: "paid" | "closed" | "error") {
+// "leave" asks the app to close the webview: a page cannot close it itself.
+function tellApp(status: "paid" | "closed" | "error" | "leave") {
   window.ReactNativeWebView?.postMessage(JSON.stringify({ type: "payment", status }));
 }
 
@@ -91,6 +94,10 @@ export default function CheckoutPage() {
   const [order, setOrder] = useState<Order | null>(null);
   const [message, setMessage] = useState("");
   const started = useRef(false);
+  const confirm = useConfirm();
+  const formOpen = useRef(false); // Razorpay's form has the screen
+  const guarded = useRef(false); // our extra history entry is in place, so Back reaches this page first
+  const asking = useRef(false); // the "Leave payment?" dialog is up
 
   useEffect(() => {
     if (started.current) return;
@@ -125,18 +132,71 @@ export default function CheckoutPage() {
 
   // After the popup closes without a confirmed payment, or a verify failure, the webhook may still have granted
   // the plan — ask before telling the member it failed.
-  const checkPaid = useCallback(async (o: Order): Promise<boolean> => {
-    for (let i = 0; i < 5; i++) {
+  const checkPaid = useCallback(async (o: Order, attempts = 5): Promise<boolean> => {
+    for (let i = 0; i < attempts; i++) {
       try {
         const s = await api<{ status: string }>("/api/v1/payments/checkout/status", {}, o.sessionToken);
         if (s.status === "paid") return true;
       } catch {
         return false;
       }
-      await new Promise(r => setTimeout(r, 2000));
+      if (i < attempts - 1) await new Promise(r => setTimeout(r, 2000));
     }
     return false;
   }, []);
+
+  const addGuard = useCallback(() => {
+    // No data and no URL: Next.js reloads the page when Back lands on history data it does not know, and a reload
+    // has no token.
+    window.history.pushState(null, "");
+    guarded.current = true;
+  }, []);
+
+  // The guard comes off too, so if the app does not act on "leave", the next Back still gets the member out.
+  const leaveToApp = useCallback(() => {
+    tellApp("leave");
+    if (!guarded.current) return;
+    guarded.current = false;
+    window.history.back();
+  }, []);
+
+  // The back arrow and the phone's Back button. Razorpay's form asks for itself (confirm_close).
+  const requestLeave = useCallback(async () => {
+    if (formOpen.current || asking.current) return;
+    if (phase === "loading" || phase === "paid" || phase === "error") {
+      leaveToApp();
+      return;
+    }
+    asking.current = true;
+    const leave = await confirm({
+      title: "Leave payment?",
+      message: phase === "ready" ? "You haven't paid yet." : "We are still checking your payment. If money was taken, your access will be added shortly.",
+      confirmLabel: "Leave",
+      cancelLabel: "Stay",
+    });
+    asking.current = false;
+    if (leave) leaveToApp();
+  }, [phase, confirm, leaveToApp]);
+
+  useEffect(() => {
+    if (phase === "ready" && !guarded.current) addGuard();
+  }, [phase, addGuard]);
+
+  // Back has just taken the guard entry off. This only happens if the app passes Back to the webview.
+  useEffect(() => {
+    const onBack = () => {
+      if (!guarded.current) return;
+      if (!formOpen.current && (phase === "paid" || phase === "error")) {
+        guarded.current = false;
+        tellApp("leave");
+        return;
+      }
+      addGuard();
+      void requestLeave();
+    };
+    window.addEventListener("popstate", onBack);
+    return () => window.removeEventListener("popstate", onBack);
+  }, [phase, addGuard, requestLeave]);
 
   const pay = useCallback(() => {
     if (!order || !window.Razorpay) return;
@@ -152,6 +212,7 @@ export default function CheckoutPage() {
       ...(order.community?.badgeUrl ? { image: order.community.badgeUrl } : {}),
       theme: { color: "#153d3a" },
       handler: async (response: RazorpaySuccess) => {
+        formOpen.current = false;
         setPhase("confirming");
         try {
           await api("/api/v1/payments/checkout/verify", {
@@ -175,7 +236,16 @@ export default function CheckoutPage() {
         }
       },
       modal: {
-        ondismiss: () => {
+        confirm_close: true,
+        // The money may have gone even though the form was closed (a UPI app, say), so ask before offering Pay again.
+        ondismiss: async () => {
+          formOpen.current = false;
+          setPhase("checking");
+          if (await checkPaid(order, 3)) {
+            setPhase("paid");
+            tellApp("paid");
+            return;
+          }
           setPhase("ready");
           tellApp("closed");
         },
@@ -183,6 +253,7 @@ export default function CheckoutPage() {
     });
     rzp.on("payment.failed", () => setPhase("ready"));
     rzp.open();
+    formOpen.current = true;
   }, [order, checkPaid]);
 
   const money = (paise: number) => (paise / 100).toLocaleString("en-IN", { style: "currency", currency: order?.currency ?? "INR" });
@@ -192,10 +263,19 @@ export default function CheckoutPage() {
     ? (order.community ?? { name: order.communityName, description: null, type: null, tags: [], coverImageUrl: null, badgeUrl: null, whatsIncluded: [], memberCount: 0 })
     : null;
   const duration = order ? `${order.durationMonths} month${order.durationMonths === 1 ? "" : "s"}` : "";
-  const buying = (phase === "ready" || phase === "paying") && order && community;
+  const buying = (phase === "ready" || phase === "paying" || phase === "checking") && order && community;
 
   return (
     <main className={`mx-auto min-h-screen w-full max-w-md px-4 pt-4 ${buying || phase === "loading" ? "pb-40" : "pb-10"}`}>
+      <button
+        type="button"
+        onClick={() => void requestLeave()}
+        aria-label="Back to app"
+        className="mb-3 flex h-11 w-11 items-center justify-center rounded-full bg-white text-primary shadow-card ring-1 ring-primary/[0.04] transition-transform active:scale-95"
+      >
+        <ArrowLeft size={20} aria-hidden />
+      </button>
+
       {phase === "loading" && <LoadingState />}
 
       {buying && (
@@ -295,11 +375,11 @@ export default function CheckoutPage() {
               <button
                 type="button"
                 onClick={pay}
-                disabled={phase === "paying"}
+                disabled={phase !== "ready"}
                 className="flex h-12 min-w-0 flex-1 items-center justify-center gap-2 rounded-full bg-primary px-5 text-sm font-bold text-white shadow-[0_8px_20px_-10px_rgba(21,61,58,0.7)] transition-all active:scale-95 disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {phase === "paying" ? <Loader2 size={16} className="animate-spin text-lime" aria-hidden /> : <Lock size={15} className="text-lime" aria-hidden />}
-                {phase === "paying" ? "Opening payment…" : `Pay ${rupees}`}
+                {phase !== "ready" ? <Loader2 size={16} className="animate-spin text-lime" aria-hidden /> : <Lock size={15} className="text-lime" aria-hidden />}
+                {phase === "paying" ? "Opening payment…" : phase === "checking" ? "Checking payment…" : `Pay ${rupees}`}
               </button>
             </div>
           </div>
