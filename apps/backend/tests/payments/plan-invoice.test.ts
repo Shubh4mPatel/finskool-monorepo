@@ -675,6 +675,8 @@ describe('GET /auth/mobile/me: the invoice of each community bought', () => {
       currency: 'INR',
       issuedAt: invoice.issuedAt.toISOString(),
       fileName: `${invoice.number.replace(/\//g, '-')}.pdf`,
+      // The path the app calls as it is for a fresh link: the receipts endpoint, with this invoice's id.
+      downloadPath: `/api/v1/payments/receipts/${invoice.id}/download`,
     })
     // A signed link to the stored PDF, under the name it should be saved as.
     expect(storage.sign).toHaveBeenCalledWith(invoice.pdfObjectKey, row.invoice.fileName)
@@ -739,7 +741,13 @@ describe('GET /auth/mobile/me: the invoice of each community bought', () => {
     const res = await me(member)
     expect(res.status).toBe(200)
     const row = community(res, swing.id)
-    expect(row.invoice).toMatchObject({ id: invoice.id, number: invoice.number, downloadUrl: null })
+    // No signed link, but the path to ask for one later is still there.
+    expect(row.invoice).toMatchObject({
+      id: invoice.id,
+      number: invoice.number,
+      downloadUrl: null,
+      downloadPath: `/api/v1/payments/receipts/${invoice.id}/download`,
+    })
   })
 
   it('the receipts list says which community each invoice is for', async () => {

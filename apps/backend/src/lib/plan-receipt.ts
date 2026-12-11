@@ -167,6 +167,11 @@ export async function listReceipts(db: PrismaClient, userId: string) {
   }))
 }
 
+/** The endpoint the app calls, as it is, for a fresh link to a receipt's PDF. GET /mobile/transactions gives the same path. */
+export function receiptDownloadPath(receiptId: string): string {
+  return `/api/v1/payments/receipts/${receiptId}/download`
+}
+
 /**
  * The invoice of the member's latest purchase of each given community, with a signed link to its PDF. A community the
  * member never paid for through the app (an admin added them) has none. A link that cannot be made right now (the
@@ -193,7 +198,7 @@ export async function latestInvoiceByCommunity(db: PrismaClient, userId: string,
       } catch (err) {
         logger.warn({ err, receiptId: r.id }, 'receipt: could not make the download link')
       }
-      return [communityId, { id: r.id, number: r.number, issuedAt: r.issuedAt.toISOString(), amount: Number(r.amount), currency: r.currency, downloadUrl, fileName }]
+      return [communityId, { id: r.id, number: r.number, issuedAt: r.issuedAt.toISOString(), amount: Number(r.amount), currency: r.currency, downloadUrl, downloadPath: receiptDownloadPath(r.id), fileName }]
     }),
   )
   return new Map(invoices)

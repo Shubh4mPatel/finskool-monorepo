@@ -481,6 +481,7 @@ router.post('/logout', controller.logout)
  *                               amount: { type: number, description: "The total paid, GST included.", example: 1178.82 }
  *                               currency: { type: string, example: INR }
  *                               downloadUrl: { type: string, nullable: true, description: "A signed link to the PDF, valid for about 5 minutes. Null if it could not be prepared just now." }
+ *                               downloadPath: { type: string, example: "/api/v1/payments/receipts/9b1e0c52-8f4d-4c1a-9d3e-2a7b6c5d4e3f/download", description: "Call this path as it is (GET, same session cookie) for a fresh link: { success, data: { url, fileName } }. Always present, so use it when downloadUrl is null or has expired. Same form as invoice.downloadPath in GET /mobile/transactions." }
  *                               fileName: { type: string, example: "FS-2026-27-0184.pdf" }
  *       401:
  *         description: Not authenticated.

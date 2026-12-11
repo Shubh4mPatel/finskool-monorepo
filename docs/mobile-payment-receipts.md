@@ -44,12 +44,14 @@ Errors: `404` the receipt does not exist or belongs to someone else; `400` the i
 "invoice": {
   "id": "9b1e…-uuid", "number": "FS/2026-27/0184", "issuedAt": "2026-11-01T05:12:00.000Z",
   "amount": 1178.82, "currency": "INR",
-  "downloadUrl": "https://…signed…", "fileName": "FS-2026-27-0184.pdf"
+  "downloadUrl": "https://…signed…", "downloadPath": "/api/v1/payments/receipts/9b1e…-uuid/download",
+  "fileName": "FS-2026-27-0184.pdf"
 }
 ```
 
 - It is `null` for a community the member never paid for in the app (an admin added them): no invoice exists, so hide the button.
-- The link works for about **5 minutes**. Open it when the member taps **Download invoice**. If it has expired, or `downloadUrl` is `null` (the file could not be prepared at that moment, which does not fail the call), use `GET /payments/receipts/{id}/download` with the invoice `id` for a fresh link.
+- `downloadPath` is always there and has the same form as `invoice.downloadPath` in `GET /mobile/transactions`. On **Download invoice**, call it exactly as returned (`GET`, same session cookie) and open `data.url` from the answer. That gives a fresh link every time, so it needs no expiry handling and works whether or not `downloadUrl` is `null`.
+- `downloadUrl` is the shortcut: a signed link that works for about **5 minutes**. If you use it and it has expired, or it is `null` (the file could not be prepared at that moment, which does not fail the call), fall back to `downloadPath`.
 - For older purchases of the same community, use the list in section 1 and filter on `communityId`.
 
 ## What the PDF shows

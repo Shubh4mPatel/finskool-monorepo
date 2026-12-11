@@ -266,6 +266,7 @@ Mobile only. Returns the profile and **every paid community the member has ever 
           "amount": 1178.82,
           "currency": "INR",
           "downloadUrl": "https://…signed…/FS-2026-27-0184.pdf?X-Amz-…",
+          "downloadPath": "/api/v1/payments/receipts/9b1e…-uuid/download",
           "fileName": "FS-2026-27-0184.pdf"
         }
       }
@@ -277,7 +278,8 @@ Mobile only. Returns the profile and **every paid community the member has ever 
 - `expiresAt` is a date (`YYYY-MM-DD`), the **last day** the member has access. They have access today if `expiresAt >= today`. An older date means the plan lapsed (the community stays in the list so you can show **Renew**).
 - If the community you just bought has the new `expiresAt`, the purchase is done. Show success.
 - `invoice` is the invoice for the member's **latest purchase** of that community, so a **Download invoice** button can sit next to each community. It is `null` when the member never paid for it in the app (an admin added them), so hide the button then. `amount` is the total paid, GST included.
-- `downloadUrl` is a signed link straight to the PDF. **It works for about 5 minutes**, so open it when the member taps the button; do not store it. If it has expired, or it is `null` (the file could not be prepared at that moment), call `GET /payments/receipts/{invoice.id}/download` for a fresh one (see `mobile-payment-receipts.md`).
+- `downloadPath` is always present. On the button, call it exactly as returned (`GET`, same session cookie): the answer is `{ success, data: { url, fileName } }` with a fresh signed link in `url`. It has the same form as `invoice.downloadPath` in `GET /mobile/transactions`, so both screens can share one download routine (see `mobile-payment-receipts.md`).
+- `downloadUrl` is a signed link straight to the PDF, as a shortcut. **It works for about 5 minutes**, so open it when the member taps the button; do not store it. If it has expired, or it is `null` (the file could not be prepared at that moment), use `downloadPath` instead.
 
 ### If it is not there yet
 

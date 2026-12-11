@@ -78,6 +78,11 @@ export interface PaidCommunityInvoiceDTO {
   currency: string
   /** A signed link to the PDF that works for about 5 minutes. Null if the file could not be prepared just now. */
   downloadUrl: string | null
+  /**
+   * The endpoint to call, as it is, for a fresh PDF link (`{ url, fileName }`). Same form as `invoice.downloadPath`
+   * in GET /mobile/transactions, and always present, so it works when `downloadUrl` is null or has expired.
+   */
+  downloadPath: string
   /** The name to save the PDF under. */
   fileName: string
 }
