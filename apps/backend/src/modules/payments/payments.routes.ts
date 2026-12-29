@@ -233,7 +233,8 @@ router.post('/payments/checkout-sessions', authenticate, requireMobileAuth, cont
  *     summary: Trade the one-time token for a checkout session (webview page)
  *     description: >
  *       No login — the token is the credential. It works once; a second call gets 401. Returns the order to pay
- *       and a `sessionToken` for verify and status (send as `Authorization: Bearer`).
+ *       and a `sessionToken` for verify and status (send as `Authorization: Bearer`). `prefill`
+ *       ({ contact, email?, name? }) is the member's own details, for Razorpay Checkout's `prefill` option.
  *     requestBody:
  *       required: true
  *       content:

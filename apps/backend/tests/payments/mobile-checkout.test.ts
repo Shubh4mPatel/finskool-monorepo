@@ -135,6 +135,19 @@ describe('POST /payments/checkout/exchange', () => {
     expect(opened.body.data.sessionToken).toBeTruthy()
   })
 
+  it('hands over the member\'s own details so Razorpay\'s form opens with their number filled in', async () => {
+    const { opened } = await openCheckout()
+
+    expect(opened.body.data.prefill).toEqual({ contact: member.phone, email: member.email, name: member.name })
+  })
+
+  it('prefills only what is on file: a member with no email gets the number alone to the form', async () => {
+    await prisma.user.update({ where: { id: member.id }, data: { email: null } })
+    const { opened } = await openCheckout()
+
+    expect(opened.body.data.prefill).toEqual({ contact: member.phone, name: member.name })
+  })
+
   it('works once: the same token a second time is refused', async () => {
     const token = tokenOf(await startCheckout())
     expect((await exchange(token)).status).toBe(200)

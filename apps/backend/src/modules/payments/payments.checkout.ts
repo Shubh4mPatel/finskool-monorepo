@@ -87,6 +87,8 @@ export class PaymentsCheckoutService {
       include: {
         plan: { select: { name: true, durationMonths: true } },
         community: { select: { name: true, description: true, type: true, tags: true, coverImageUrl: true, badgeUrl: true, whatsIncluded: true } },
+        // Filled into Razorpay's form so the member does not type their number again.
+        user: { select: { name: true, email: true, phone: true } },
       },
     })
     if (!order) {
@@ -121,6 +123,12 @@ export class PaymentsCheckoutService {
       durationMonths: order.plan.durationMonths,
       communityName: order.community.name,
       community: { ...order.community, memberCount: members.length },
+      // Only what is on file: Razorpay asks for whatever is left out. The phone is E.164 ("+91…"), which it accepts as is.
+      prefill: {
+        contact: order.user.phone,
+        ...(order.user.email ? { email: order.user.email } : {}),
+        ...(order.user.name ? { name: order.user.name } : {}),
+      },
     }
   }
 

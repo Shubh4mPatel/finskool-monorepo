@@ -73,6 +73,8 @@ export interface CheckoutExchangeResultDTO {
   durationMonths: number
   communityName: string
   community: CheckoutCommunityDTO
+  /** The member's own details for Razorpay's `prefill` option, so the form opens with their number filled in. */
+  prefill: { contact: string; email?: string; name?: string }
 }
 
 export interface CheckoutStatusDTO {

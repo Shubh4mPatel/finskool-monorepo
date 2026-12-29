@@ -40,6 +40,8 @@ interface Order {
   durationMonths: number;
   communityName: string;
   community?: CommunityInfo;
+  /** The member's details, for Razorpay's form. An older server does not send it, and the form then asks as before. */
+  prefill?: { contact: string; email?: string; name?: string };
 }
 
 interface RazorpaySuccess {
@@ -210,6 +212,7 @@ export default function CheckoutPage() {
       name: order.communityName,
       description: `${order.planName} plan`,
       ...(order.community?.badgeUrl ? { image: order.community.badgeUrl } : {}),
+      ...(order.prefill ? { prefill: order.prefill } : {}),
       theme: { color: "#153d3a" },
       handler: async (response: RazorpaySuccess) => {
         formOpen.current = false;
