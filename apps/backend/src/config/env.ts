@@ -137,8 +137,8 @@ export const env = {
     apiKey: process.env['WHATSAPP_API_KEY'] ?? '',
     phoneNoId: process.env['WHATSAPP_PHONE_NO_ID'] ?? '',
     templateName: process.env['WHATSAPP_AUTH_TEMPLATE_NAME'] ?? 'auth_template',
-    // When true, a registration OTP whose WhatsApp delivery fails (all retries) is emailed instead.
-    emailFallback: process.env['WHATSAPP_EMAIL_FALLBACK_ENABLED'] === 'true',
+    // The language the template was approved in (en_US, en_GB…). Meta rejects a send whose language does not match.
+    templateLanguage: process.env['WHATSAPP_AUTH_TEMPLATE_LANGUAGE'] ?? 'en_US',
   },
   // Sign in with Google / Apple for the mobile app (docs/mobile-social-login.md). Off until SOCIAL_LOGIN_ENABLED=true.
   social: {
@@ -170,6 +170,6 @@ export const env = {
   razorpay: { keyId: string; keySecret: string; webhookSecret: string; apiBaseUrl: string }
   fcm: { serviceAccountJson: string; serviceAccountFile: string; fakeUrl: string }
   pan: { encryptionKey: string }
-  whatsapp: { baseUrl: string; apiKey: string; phoneNoId: string; templateName: string; emailFallback: boolean }
+  whatsapp: { baseUrl: string; apiKey: string; phoneNoId: string; templateName: string; templateLanguage: string }
   social: { enabled: boolean; googleClientIds: string[]; appleBundleIds: string[]; googleJwksUrl: string; appleJwksUrl: string }
 }

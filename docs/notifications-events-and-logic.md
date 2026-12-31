@@ -150,8 +150,8 @@ Sent through `notificationsQueue` email jobs. Subject lines come from `lib/email
 | `community-access-removed-email` | Your {community} access has been removed | Admin removes a community from a member |
 | `service-invoice-email` | Payment received - invoice {number} | Service request paid; GST invoice PDF is rendered and attached |
 | `admin-payment-email` | `{member} paid {amount}` (or `Payment needs review: {member} paid {amount}`) | To admins: a member bought or renewed a plan, paid a service quote, or paid and the payment needs review. Template `admin-payment`. See 4.2. |
-| `otp-whatsapp` | (WhatsApp message) | Mobile registration OTP. Falls back to the `otp-email` job only on the final attempt, and only if `WHATSAPP_EMAIL_FALLBACK_ENABLED`. |
-| `otp-email` | Your Finskool21 verification code is {code} | Fallback for the above |
+| `otp-whatsapp` | (WhatsApp message) | Mobile registration OTP (sign-up, resend, and the phone step of Google/Apple sign-in). WhatsApp only: if all 3 attempts fail the member asks for a new code with resend-otp. There is no email backup. |
+| `otp-email` | Your Finskool21 verification code is {code} | Not queued by anything any more (the sign-up email backup was removed). The worker still handles it. |
 | `password-reset-otp-email` | Your Finskool21 password reset code is {code} | Mobile forgot-password |
 | `mobile-new-login-email` | New login to your Finskool21 account | Every mobile login |
 
@@ -369,7 +369,6 @@ The windows (not exact days) mean a missed run is caught the next day. `notifyOn
 | `FCM_SERVICE_ACCOUNT_JSON` or `FCM_SERVICE_ACCOUNT_FILE` | Firebase service account. If both are empty, pushes are skipped and a warning is logged; nothing else breaks. |
 | `FCM_FAKE_URL` | Testing only. Messages are POSTed to this URL instead of Firebase. Leave unset in real environments. |
 | `FRONTEND_URL` | Used in email links. |
-| `WHATSAPP_EMAIL_FALLBACK_ENABLED` | OTP email fallback on the final WhatsApp attempt. |
 | SMTP settings | Email transport (`env.smtp`). |
 
 ---

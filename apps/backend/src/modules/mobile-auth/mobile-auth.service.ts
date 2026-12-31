@@ -861,8 +861,8 @@ export class MobileAuthService {
 
   /**
    * Writes (or rewrites, on resend) the full pending-registration record —
-   * payload plus a freshly generated OTP — under `token`, and emails the
-   * code. Used by both register() (first write) and resendOtp() (rewrite
+   * payload plus a freshly generated OTP — under `token`, and sends the code
+   * to the phone on WhatsApp. Used by both register() (first write) and resendOtp() (rewrite
    * with the same payload), so the two can never drift on TTLs or on what
    * counts as "still pending."
    */
@@ -879,7 +879,7 @@ export class MobileAuthService {
     try {
       await notificationsQueue.add(
         OTP_WHATSAPP_JOB,
-        { phone: data.phone, otp, email: data.email, name: data.fullName, expiryMinutes: OTP_TTL_SECONDS / 60 },
+        { phone: data.phone, otp },
         { attempts: 3, backoff: { type: 'exponential', delay: 5000 }, removeOnComplete: true, removeOnFail: { count: 500 } },
       )
     } catch (err) {

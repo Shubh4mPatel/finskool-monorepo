@@ -10,7 +10,7 @@ import { env } from '../config/env.js'
  * the response text attached, for the worker's retry/log path to surface.
  */
 export async function sendWhatsappOtp(toE164: string, otp: string): Promise<void> {
-  const { baseUrl, apiKey, phoneNoId, templateName } = env.whatsapp
+  const { baseUrl, apiKey, phoneNoId, templateName, templateLanguage } = env.whatsapp
   if (!baseUrl || !apiKey || !phoneNoId) {
     throw new Error('WhatsApp is not configured — set WHATSAPP_API_BASE_URL/WHATSAPP_API_KEY/WHATSAPP_PHONE_NO_ID')
   }
@@ -24,7 +24,7 @@ export async function sendWhatsappOtp(toE164: string, otp: string): Promise<void
       phoneNoId,
       type: 'template',
       name: templateName,
-      language: 'en_US',
+      language: templateLanguage,
       bodyParams: [otp],
       // "Copy code" one-tap button — same OTP as bodyParams[0], per the auth template contract.
       buttons: [{ type: 'button', sub_type: 'url', text: otp }],
